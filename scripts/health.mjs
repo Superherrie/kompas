@@ -40,6 +40,14 @@ try {
   if (out.last_discovery_mail && daysAgo(out.last_discovery_mail) >= 2) notes.push(`no Discovery mail for ${daysAgo(out.last_discovery_mail)} days`);
   if (out.missing_days.length) notes.push(`no sync on ${out.missing_days.join(', ')}`);
 
+  // the salary lands between the 25th and month-end, and FNB often sends NO inContact mail for it (Oct and Nov 2026,
+  // both paid on a Saturday) — so from the 1st, say so when last month's salary is not on file
+  const now = new Date(today()); const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
+  const windowFrom = new Date(monthStart.getTime() - 7 * 864e5).toISOString().slice(0, 10);          // ~24th/25th of last month
+  const { data: sal, error: salErr } = await sb.from('pf_v_txns').select('id').eq('cat_name', 'Income').eq('sub_name', 'Salary').gte('txn_date', windowFrom).limit(1);
+  if (salErr) throw salErr;
+  if (!sal.length) notes.push(`${new Date(monthStart.getTime() - 864e5).toLocaleDateString('en-ZA', { month: 'long', timeZone: 'UTC' })} salary is not in Kompas (FNB sends no mail for it) — ask Herman for the amount or import the FNB statement`);
+
   // lines still waiting for a statement to confirm them, older than the usual statement lag
   const { count } = await sb.from('pf_transactions').select('id', { count: 'exact', head: true }).eq('status', 'pending').lt('txn_date', new Date(Date.now() - 45 * 864e5).toLocaleDateString('sv'));
   if (count) notes.push(`${count} pending line(s) older than 45 days — a statement import is overdue`);
