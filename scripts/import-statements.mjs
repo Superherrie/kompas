@@ -107,13 +107,14 @@ for (const path of files) {
   if (!parsed.rows.length) { console.log('   nothing to load'); continue; }
   const dates = parsed.rows.map(r => r.date).sort(); const from = dates[0], to = dates[dates.length - 1];
   const { data: acc } = await sb.from('pf_accounts').select('id').ilike('name', parsed.account).single();
-  const { data: have } = await sb.from('pf_transactions').select('id,txn_date,txn_time,description,amount,status,source,norm')
+  const { data: have } = await sb.from('pf_transactions').select('id,txn_date,stmt_date,txn_time,description,amount,status,source,norm')
     .eq('account_id', acc.id).gte('txn_date', new Date(Date.parse(from) - 6 * 864e5).toISOString().slice(0, 10)).lte('txn_date', to);
   // the same tests pf_import_txns applies, so the preview says what the import will do
   const seen = new Set(); const verdicts = { known: [], pending: [], new: [] };
   for (const r of parsed.rows) {
     const n40 = norm(r.description).slice(0, 40);
-    const cleared = have.find(x => !seen.has(x.id) && x.status === 'cleared' && x.txn_date === r.date && +x.amount === r.amount && x.norm.slice(0, 40) === n40);
+    // a line that came in by bank mail keeps the mail's date; stmt_date holds the date the statement gives it
+    const cleared = have.find(x => !seen.has(x.id) && x.status === 'cleared' && (x.txn_date === r.date || x.stmt_date === r.date) && +x.amount === r.amount && x.norm.slice(0, 40) === n40);
     if (cleared) { seen.add(cleared.id); verdicts.known.push(r); continue; }
     const pend = have.filter(x => !seen.has(x.id) && x.status === 'pending' && +x.amount === r.amount && Date.parse(x.txn_date) >= Date.parse(r.date) - 5 * 864e5 && Date.parse(x.txn_date) <= Date.parse(r.date) + 864e5)
       .sort((a, b) => Math.abs(Date.parse(a.txn_date) - Date.parse(r.date)) - Math.abs(Date.parse(b.txn_date) - Date.parse(r.date)))[0];
